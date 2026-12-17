@@ -101,6 +101,10 @@ export async function updateFamilyName(uid, familyName) {
 }
 
 export async function loadVaultData(uid) {
+  if (!auth.currentUser || auth.currentUser.uid !== uid) {
+    return { members: [], documents: [] };
+  }
+
   const membersPath = `users/${uid}/members`;
   const docsPath = `users/${uid}/documents`;
 
@@ -130,7 +134,14 @@ export async function loadVaultData(uid) {
       })
       .sort((a, b) => a.createdAt.localeCompare(b.createdAt));
   } catch (error) {
+    if (!auth.currentUser || auth.currentUser.uid !== uid) {
+      return { members: [], documents: [] };
+    }
     handleFirestoreError(error, OperationType.LIST, membersPath);
+  }
+
+  if (!auth.currentUser || auth.currentUser.uid !== uid) {
+    return { members: [], documents: [] };
   }
 
   try {
@@ -162,6 +173,9 @@ export async function loadVaultData(uid) {
       })
       .sort((a, b) => b.uploadedAt.localeCompare(a.uploadedAt));
   } catch (error) {
+    if (!auth.currentUser || auth.currentUser.uid !== uid) {
+      return { members: [], documents: [] };
+    }
     handleFirestoreError(error, OperationType.LIST, docsPath);
   }
 
