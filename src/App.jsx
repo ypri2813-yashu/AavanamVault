@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { onAuthStateChanged } from 'firebase/auth';
 import { FileText, Home, Plus, User as UserIcon, Users } from 'lucide-react';
 import { auth, completeMobileRedirectSignIn, logOut } from './lib/firebase';
@@ -48,20 +48,37 @@ export default function App() {
   const [addMemberOpen, setAddMemberOpen] = useState(false);
   const [viewingDocument, setViewingDocument] = useState(null);
 
+  const activeUidRef = useRef(null);
+
   const loadUserVault = async (user) => {
     setVaultError(null);
     setLoadingVault(true);
     try {
+      await user.getIdToken();
+      if (activeUidRef.current !== user.uid || auth.currentUser?.uid !== user.uid) {
+        return;
+      }
       const userProfile = await getOrCreateFamilyProfile(user);
+      if (activeUidRef.current !== user.uid || auth.currentUser?.uid !== user.uid) {
+        return;
+      }
       setProfile(userProfile);
       const vault = await fetchFamilyVault(user.uid);
+      if (activeUidRef.current !== user.uid || auth.currentUser?.uid !== user.uid) {
+        return;
+      }
       setMembers(vault.members);
       setDocuments(vault.documents);
     } catch (err) {
+      if (activeUidRef.current !== user.uid || !auth.currentUser) {
+        return;
+      }
       console.error('Failed to load family vault:', err);
       setVaultError('Unable to load your family vault. Please check your connection and try again.');
     } finally {
-      setLoadingVault(false);
+      if (activeUidRef.current === user.uid) {
+        setLoadingVault(false);
+      }
     }
   };
 
@@ -70,6 +87,7 @@ export default function App() {
       if (errMsg) setAuthRedirectError(errMsg);
     });
     const unsubscribe = onAuthStateChanged(auth, async (user) => {
+      activeUidRef.current = user ? user.uid : null;
       setFirebaseUser(user);
       setAuthReady(true);
       setVaultError(null);
@@ -78,6 +96,7 @@ export default function App() {
         setProfile(null);
         setMembers([]);
         setDocuments([]);
+        setLoadingVault(false);
         return;
       }
 
@@ -85,7 +104,10 @@ export default function App() {
       await loadUserVault(user);
     });
 
-    return unsubscribe;
+    return () => {
+      activeUidRef.current = null;
+      unsubscribe();
+    };
   }, []);
 
   const memberById = useMemo(

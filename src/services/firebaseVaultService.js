@@ -3,6 +3,7 @@ import {
   deleteDoc,
   doc,
   getDoc,
+  getDocFromServer,
   getDocs,
   limit,
   query,
@@ -12,7 +13,7 @@ import {
   updateDoc,
   where,
 } from 'firebase/firestore';
-import { db, handleFirestoreError, OperationType } from '../lib/firebase';
+import { auth, db, handleFirestoreError, OperationType } from '../lib/firebase';
 import { FIELD_LIMITS } from '../constants/aavanam';
 import { deleteFileBlob } from './vaultStorage';
 
@@ -32,22 +33,43 @@ export async function ensureUserProfile(user) {
   const path = `users/${user.uid}`;
   const userRef = doc(db, 'users', user.uid);
 
+  let snap;
   try {
-    const snap = await getDoc(userRef);
-    if (snap.exists()) {
-      const data = snap.data();
-      return {
-        uid: String(data.uid),
-        familyName: String(data.familyName || 'My Family Vault'),
-        email: String(data.email || user.email || ''),
-        createdAt: toIsoDate(data.createdAt),
-      };
+    try {
+      snap = await getDocFromServer(userRef);
+    } catch (serverErr) {
+      if (
+        serverErr instanceof Error &&
+        (serverErr.message.includes('offline') || serverErr.code === 'unavailable')
+      ) {
+        snap = await getDoc(userRef);
+      } else {
+        throw serverErr;
+      }
     }
+  } catch (error) {
+    handleFirestoreError(error, OperationType.GET, path);
+  }
 
-    const firstName = user.displayName?.trim().split(/\s+/)[0] || 'My';
-    const defaultFamilyName = `${firstName}'s Family Vault`.slice(0, FIELD_LIMITS.FAMILY_NAME_MAX);
-    const email = (user.email || '').slice(0, 160);
+  if (snap.exists()) {
+    const data = snap.data();
+    return {
+      uid: String(data.uid),
+      familyName: String(data.familyName || 'My Family Vault'),
+      email: String(data.email || user.email || ''),
+      createdAt: toIsoDate(data.createdAt),
+    };
+  }
 
+  if (!auth.currentUser || auth.currentUser.uid !== user.uid) {
+    throw new Error('Authentication session changed while loading profile.');
+  }
+
+  const firstName = user.displayName?.trim().split(/\s+/)[0] || 'My';
+  const defaultFamilyName = `${firstName}'s Family Vault`.slice(0, FIELD_LIMITS.FAMILY_NAME_MAX);
+  const email = (user.email || 'user@aavanam.app').slice(0, 160);
+
+  try {
     await setDoc(userRef, {
       uid: user.uid,
       familyName: defaultFamilyName,
@@ -62,7 +84,7 @@ export async function ensureUserProfile(user) {
       createdAt: new Date().toISOString(),
     };
   } catch (error) {
-    handleFirestoreError(error, OperationType.WRITE, path);
+    handleFirestoreError(error, OperationType.CREATE, path);
   }
 }
 
