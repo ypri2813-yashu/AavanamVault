@@ -1,0 +1,204 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Authenticated family account profile stored under /users/{userId}.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "description": "Firebase Auth UID of the account owner.",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "familyName": {
+          "type": "string",
+          "description": "Display name of the family vault.",
+          "minLength": 1,
+          "maxLength": 80
+        },
+        "email": {
+          "type": "string",
+          "format": "email",
+          "description": "Verified account owner email address.",
+          "maxLength": 160
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when the family account was created."
+        }
+      },
+      "required": ["uid", "familyName", "email", "createdAt"]
+    },
+    "FamilyMember": {
+      "title": "FamilyMember",
+      "description": "A family member profile inside a user's private family vault.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "description": "Firebase Auth UID of the owning family account.",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "name": {
+          "type": "string",
+          "description": "Full name of the family member.",
+          "minLength": 1,
+          "maxLength": 80
+        },
+        "relation": {
+          "type": "string",
+          "description": "Relationship within the family.",
+          "enum": [
+            "Father",
+            "Mother",
+            "Son",
+            "Daughter",
+            "Spouse",
+            "Grandparent",
+            "Self",
+            "Other"
+          ],
+          "maxLength": 32
+        },
+        "dateOfBirth": {
+          "type": "string",
+          "description": "Optional birth date (YYYY-MM-DD).",
+          "maxLength": 20
+        },
+        "phone": {
+          "type": "string",
+          "description": "Optional phone number.",
+          "maxLength": 32
+        },
+        "avatarUrl": {
+          "type": "string",
+          "description": "Optional local asset path for portrait.",
+          "maxLength": 256
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when the member was added."
+        }
+      },
+      "required": ["ownerId", "name", "relation", "createdAt"]
+    },
+    "VaultDocument": {
+      "title": "VaultDocument",
+      "description": "Document metadata stored in Firestore; binary files remain private on device.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "description": "Firebase Auth UID of the owning family account.",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "memberId": {
+          "type": "string",
+          "description": "ID of the associated FamilyMember.",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "name": {
+          "type": "string",
+          "description": "Human-readable document title.",
+          "minLength": 1,
+          "maxLength": 120
+        },
+        "category": {
+          "type": "string",
+          "description": "Document category.",
+          "enum": [
+            "Aadhaar Card",
+            "PAN Card",
+            "Voter ID",
+            "Passport",
+            "Driving Licence",
+            "Birth Certificate",
+            "Community Certificate",
+            "Educational Certificates",
+            "Property Documents",
+            "Ration Card",
+            "Other"
+          ],
+          "maxLength": 48
+        },
+        "description": {
+          "type": "string",
+          "description": "Optional short description.",
+          "maxLength": 500
+        },
+        "fileName": {
+          "type": "string",
+          "description": "Original filename.",
+          "minLength": 1,
+          "maxLength": 180
+        },
+        "fileType": {
+          "type": "string",
+          "description": "Supported file format.",
+          "enum": ["PDF", "JPG", "PNG"],
+          "maxLength": 10
+        },
+        "mimeType": {
+          "type": "string",
+          "description": "MIME type of uploaded file.",
+          "maxLength": 80
+        },
+        "fileSizeBytes": {
+          "type": "integer",
+          "description": "File size in bytes."
+        },
+        "documentNumber": {
+          "type": "string",
+          "description": "Optional reference or ID number.",
+          "maxLength": 64
+        },
+        "blobKey": {
+          "type": "string",
+          "description": "Local IndexedDB blob key for uploaded file bytes.",
+          "maxLength": 128
+        },
+        "isSample": {
+          "type": "boolean",
+          "description": "Whether this entry is a starter sample document."
+        },
+        "uploadedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when the document was uploaded."
+        }
+      },
+      "required": [
+        "ownerId",
+        "memberId",
+        "name",
+        "category",
+        "description",
+        "fileName",
+        "fileType",
+        "mimeType",
+        "fileSizeBytes",
+        "uploadedAt"
+      ]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "Private family account profile owned by userId."
+    },
+    "/users/{userId}/members/{memberId}": {
+      "schema": { "$ref": "#/entities/FamilyMember" },
+      "description": "Family members belonging to the authenticated user."
+    },
+    "/users/{userId}/documents/{documentId}": {
+      "schema": { "$ref": "#/entities/VaultDocument" },
+      "description": "Family document records linked to members."
+    }
+  }
+}

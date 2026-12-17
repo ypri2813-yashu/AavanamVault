@@ -1,0 +1,6 @@
+{
+  "name": "Aavanam — Family Document Vault",
+  "description": "Simple and secure family document vault. Store, search, and access your family's important documents in one place.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

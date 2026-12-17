@@ -1,0 +1,208 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Global Safety Net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // Core Helpers
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerifiedUser() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isOwner(userId) {
+      return isVerifiedUser() && request.auth.uid == userId;
+    }
+
+    // Validation Blueprints
+    function isValidUserProfile(data, userId) {
+      return data.keys().hasAll(['uid', 'familyName', 'email', 'createdAt'])
+        && data.keys().hasOnly(['uid', 'familyName', 'email', 'createdAt'])
+        && data.uid == userId
+        && data.uid == request.auth.uid
+        && isValidId(data.uid)
+        && data.familyName is string
+        && data.familyName.size() >= 1
+        && data.familyName.size() <= 80
+        && data.email is string
+        && data.email.size() >= 3
+        && data.email.size() <= 160
+        && data.createdAt is timestamp;
+    }
+
+    function isValidMember(data, userId) {
+      return data.keys().hasAll(['ownerId', 'name', 'relation', 'createdAt'])
+        && data.keys().hasOnly(['ownerId', 'name', 'relation', 'dateOfBirth', 'phone', 'avatarUrl', 'createdAt'])
+        && data.ownerId == userId
+        && data.ownerId == request.auth.uid
+        && isValidId(data.ownerId)
+        && data.name is string
+        && data.name.size() >= 1
+        && data.name.size() <= 80
+        && data.relation in ['Father', 'Mother', 'Son', 'Daughter', 'Spouse', 'Grandparent', 'Self', 'Other']
+        && (!('dateOfBirth' in data) || (data.dateOfBirth is string && data.dateOfBirth.size() <= 20))
+        && (!('phone' in data) || (data.phone is string && data.phone.size() <= 32))
+        && (!('avatarUrl' in data) || (data.avatarUrl is string && data.avatarUrl.size() <= 256))
+        && data.createdAt is timestamp;
+    }
+
+    function isValidVaultDocument(data, userId) {
+      return data.keys().hasAll([
+          'ownerId',
+          'memberId',
+          'name',
+          'category',
+          'description',
+          'fileName',
+          'fileType',
+          'mimeType',
+          'fileSizeBytes',
+          'uploadedAt'
+        ])
+        && data.keys().hasOnly([
+          'ownerId',
+          'memberId',
+          'name',
+          'category',
+          'description',
+          'fileName',
+          'fileType',
+          'mimeType',
+          'fileSizeBytes',
+          'documentNumber',
+          'blobKey',
+          'isSample',
+          'uploadedAt'
+        ])
+        && data.ownerId == userId
+        && data.ownerId == request.auth.uid
+        && isValidId(data.ownerId)
+        && isValidId(data.memberId)
+        && data.name is string
+        && data.name.size() >= 1
+        && data.name.size() <= 120
+        && data.category in [
+          'Aadhaar Card',
+          'PAN Card',
+          'Voter ID',
+          'Passport',
+          'Driving Licence',
+          'Birth Certificate',
+          'Community Certificate',
+          'Educational Certificates',
+          'Property Documents',
+          'Ration Card',
+          'Other'
+        ]
+        && data.description is string
+        && data.description.size() <= 500
+        && data.fileName is string
+        && data.fileName.size() >= 1
+        && data.fileName.size() <= 180
+        && data.fileType in ['PDF', 'JPG', 'PNG']
+        && data.mimeType is string
+        && data.mimeType.size() >= 1
+        && data.mimeType.size() <= 80
+        && data.fileSizeBytes is int
+        && data.fileSizeBytes >= 0
+        && data.fileSizeBytes <= 15728640
+        && (!('documentNumber' in data) || (data.documentNumber is string && data.documentNumber.size() <= 64))
+        && (!('blobKey' in data) || (data.blobKey is string && data.blobKey.size() <= 128))
+        && (!('isSample' in data) || data.isSample is bool)
+        && data.uploadedAt is timestamp;
+    }
+
+    // Collection Rules
+    match /users/{userId} {
+      allow get: if isOwner(userId) && isValidId(userId);
+      allow list: if false;
+      allow create: if isOwner(userId)
+        && isValidId(userId)
+        && isValidUserProfile(incoming(), userId)
+        && incoming().createdAt == request.time;
+      allow update: if isOwner(userId)
+        && isValidId(userId)
+        && isValidUserProfile(incoming(), userId)
+        && incoming().uid == existing().uid
+        && incoming().createdAt == existing().createdAt
+        && incoming().diff(existing()).affectedKeys().hasOnly(['familyName']);
+      allow delete: if false;
+
+      match /members/{memberId} {
+        allow get: if isOwner(userId)
+          && isValidId(userId)
+          && isValidId(memberId)
+          && existing().ownerId == request.auth.uid;
+        allow list: if isOwner(userId)
+          && isValidId(userId)
+          && existing().ownerId == request.auth.uid;
+        allow create: if isOwner(userId)
+          && isValidId(userId)
+          && isValidId(memberId)
+          && isValidMember(incoming(), userId)
+          && incoming().createdAt == request.time
+          && exists(/databases/$(database)/documents/users/$(userId))
+          && get(/databases/$(database)/documents/users/$(userId)).data.uid == request.auth.uid;
+        allow update: if isOwner(userId)
+          && isValidId(userId)
+          && isValidId(memberId)
+          && isValidMember(incoming(), userId)
+          && incoming().ownerId == existing().ownerId
+          && incoming().createdAt == existing().createdAt
+          && incoming().diff(existing()).affectedKeys().hasOnly(['name', 'relation', 'dateOfBirth', 'phone']);
+        allow delete: if isOwner(userId)
+          && isValidId(userId)
+          && isValidId(memberId)
+          && existing().ownerId == request.auth.uid;
+      }
+
+      match /documents/{documentId} {
+        allow get: if isOwner(userId)
+          && isValidId(userId)
+          && isValidId(documentId)
+          && existing().ownerId == request.auth.uid;
+        allow list: if isOwner(userId)
+          && isValidId(userId)
+          && existing().ownerId == request.auth.uid;
+        allow create: if isOwner(userId)
+          && isValidId(userId)
+          && isValidId(documentId)
+          && isValidVaultDocument(incoming(), userId)
+          && incoming().uploadedAt == request.time
+          && exists(/databases/$(database)/documents/users/$(userId))
+          && get(/databases/$(database)/documents/users/$(userId)).data.uid == request.auth.uid
+          && exists(/databases/$(database)/documents/users/$(userId)/members/$(incoming().memberId));
+        allow update: if isOwner(userId)
+          && isValidId(userId)
+          && isValidId(documentId)
+          && isValidVaultDocument(incoming(), userId)
+          && incoming().ownerId == existing().ownerId
+          && incoming().uploadedAt == existing().uploadedAt
+          && incoming().diff(existing()).affectedKeys().hasOnly(['name', 'category', 'description', 'documentNumber', 'memberId'])
+          && exists(/databases/$(database)/documents/users/$(userId)/members/$(incoming().memberId));
+        allow delete: if isOwner(userId)
+          && isValidId(userId)
+          && isValidId(documentId)
+          && existing().ownerId == request.auth.uid;
+      }
+    }
+  }
+}
