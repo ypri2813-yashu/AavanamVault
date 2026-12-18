@@ -11,16 +11,16 @@ import java.time.Instant;
 public class FamilyAccount {
 
     @Id
-    @Column(length = 128)
+    @Column(name = "uid", length = 128)
     private String uid;
 
-    @Column(nullable = false, length = 80)
+    @Column(name = "family_name", nullable = false, length = 80)
     private String familyName;
 
-    @Column(nullable = false, length = 160)
+    @Column(name = "email", nullable = false, length = 160)
     private String email;
 
-    @Column(nullable = false)
+    @Column(name = "created_at", nullable = false)
     private Instant createdAt;
 
     public FamilyAccount() {}

@@ -1,7 +1,7 @@
 package com.aavanam.vault.config;
 
-import com.aavanam.vault.security.FirebaseAuthFilter;
 import com.aavanam.vault.security.RequestShieldFilter;
+import com.aavanam.vault.security.SupabaseAuthFilter;
 import jakarta.servlet.http.HttpServletResponse;
 import java.nio.charset.StandardCharsets;
 import java.util.Arrays;
@@ -26,14 +26,14 @@ import org.springframework.web.cors.UrlBasedCorsConfigurationSource;
 @Configuration
 public class SecurityConfig {
 
-    @Value("${aavanam.cors.allowed-origins}")
+    @Value("${aavanam.cors.allowed-origins:}")
     private String allowedOrigins;
 
     @Bean
     public SecurityFilterChain securityFilterChain(
             HttpSecurity http,
             RequestShieldFilter requestShieldFilter,
-            FirebaseAuthFilter firebaseAuthFilter) throws Exception {
+            SupabaseAuthFilter supabaseAuthFilter) throws Exception {
         return http
                 .csrf(AbstractHttpConfigurer::disable)
                 .cors(cors -> cors.configurationSource(corsConfigurationSource()))
@@ -62,8 +62,8 @@ public class SecurityConfig {
                         .requestMatchers(HttpMethod.GET, "/api/health").permitAll()
                         .requestMatchers("/api/**").authenticated()
                         .anyRequest().denyAll())
-                .addFilterBefore(firebaseAuthFilter, UsernamePasswordAuthenticationFilter.class)
-                .addFilterBefore(requestShieldFilter, FirebaseAuthFilter.class)
+                .addFilterBefore(supabaseAuthFilter, UsernamePasswordAuthenticationFilter.class)
+                .addFilterBefore(requestShieldFilter, SupabaseAuthFilter.class)
                 .build();
     }
 
@@ -72,7 +72,7 @@ public class SecurityConfig {
         CorsConfiguration config = new CorsConfiguration();
         List<String> origins = Arrays.stream(allowedOrigins.split(","))
                 .map(String::trim)
-                .filter(s -> !s.isEmpty())
+                .filter(s -> !s.isEmpty() && !"*".equals(s))
                 .toList();
         config.setAllowedOrigins(origins);
         config.setAllowedMethods(List.of("GET", "POST", "PATCH", "DELETE", "OPTIONS"));

@@ -3,7 +3,7 @@ package com.aavanam.vault.controller;
 import com.aavanam.vault.dto.FamilyProfileRequest;
 import com.aavanam.vault.dto.SampleSeedResponse;
 import com.aavanam.vault.model.FamilyAccount;
-import com.aavanam.vault.security.FirebaseAuthFilter.AuthenticatedUser;
+import com.aavanam.vault.security.SupabaseAuthFilter.AuthenticatedUser;
 import com.aavanam.vault.service.FamilyVaultService;
 import jakarta.validation.Valid;
 import java.util.Map;

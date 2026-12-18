@@ -12,52 +12,52 @@ import java.time.Instant;
 @Table(
         name = "vault_documents",
         indexes = {
-            @Index(name = "idx_docs_owner", columnList = "ownerId"),
-            @Index(name = "idx_docs_member", columnList = "memberId")
+            @Index(name = "idx_docs_owner", columnList = "owner_id"),
+            @Index(name = "idx_docs_member", columnList = "member_id")
         })
 public class VaultDocument {
 
     @Id
-    @Column(length = 128)
+    @Column(name = "id", length = 128)
     private String id;
 
-    @Column(nullable = false, length = 128)
+    @Column(name = "owner_id", nullable = false, length = 128)
     private String ownerId;
 
-    @Column(nullable = false, length = 128)
+    @Column(name = "member_id", nullable = false, length = 128)
     private String memberId;
 
-    @Column(nullable = false, length = 120)
+    @Column(name = "name", nullable = false, length = 120)
     private String name;
 
-    @Column(nullable = false, length = 60)
+    @Column(name = "category", nullable = false, length = 60)
     private String category;
 
-    @Column(nullable = false, length = 500)
+    @Column(name = "description", nullable = false, length = 500)
     private String description;
 
-    @Column(nullable = false, length = 180)
+    @Column(name = "file_name", nullable = false, length = 180)
     private String fileName;
 
-    @Column(nullable = false, length = 12)
+    @Column(name = "file_type", nullable = false, length = 12)
     private String fileType;
 
-    @Column(nullable = false, length = 80)
+    @Column(name = "mime_type", nullable = false, length = 80)
     private String mimeType;
 
-    @Column(nullable = false)
+    @Column(name = "file_size_bytes", nullable = false)
     private long fileSizeBytes;
 
-    @Column(length = 64)
+    @Column(name = "document_number", length = 64)
     private String documentNumber;
 
-    @Column(length = 256)
+    @Column(name = "storage_path", length = 256)
     private String storagePath;
 
-    @Column(nullable = false)
+    @Column(name = "is_sample", nullable = false)
     private boolean isSample;
 
-    @Column(nullable = false)
+    @Column(name = "uploaded_at", nullable = false)
     private Instant uploadedAt;
 
     public VaultDocument() {}

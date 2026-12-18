@@ -10,32 +10,32 @@ import java.time.Instant;
 @Entity
 @Table(
         name = "family_members",
-        indexes = @Index(name = "idx_members_owner", columnList = "ownerId"))
+        indexes = @Index(name = "idx_members_owner", columnList = "owner_id"))
 public class FamilyMember {
 
     @Id
-    @Column(length = 128)
+    @Column(name = "id", length = 128)
     private String id;
 
-    @Column(nullable = false, length = 128)
+    @Column(name = "owner_id", nullable = false, length = 128)
     private String ownerId;
 
-    @Column(nullable = false, length = 80)
+    @Column(name = "name", nullable = false, length = 80)
     private String name;
 
-    @Column(nullable = false, length = 32)
+    @Column(name = "relation", nullable = false, length = 32)
     private String relation;
 
-    @Column(length = 20)
+    @Column(name = "date_of_birth", length = 20)
     private String dateOfBirth;
 
-    @Column(length = 32)
+    @Column(name = "phone", length = 32)
     private String phone;
 
-    @Column(length = 256)
+    @Column(name = "avatar_url", length = 256)
     private String avatarUrl;
 
-    @Column(nullable = false)
+    @Column(name = "created_at", nullable = false)
     private Instant createdAt;
 
     public FamilyMember() {}

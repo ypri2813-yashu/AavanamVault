@@ -1,13 +1,43 @@
+# Dependencies & build outputs
 node_modules/
+mobile/node_modules/
 build/
 dist/
+dev-dist/
 coverage/
-.DS_Store
-*.log
-.env*
-!.env.example
-backend/.env*
-!backend/.env.example
+backend/target/
 backend/data/
 backend/uploads/
-**/firebase-service-account*.json
+
+# Expo & native mobile artifacts
+mobile/.expo/
+mobile/dist/
+mobile/web-build/
+*.jks
+*.keystore
+*.p8
+*.p12
+*.key
+*.pem
+*.mobileprovision
+*.orig.*
+
+# Environment files (keep only placeholder templates)
+.env
+.env.*
+!.env.example
+backend/.env
+backend/.env.*
+!backend/.env.example
+mobile/.env
+mobile/.env.*
+!mobile/.env.example
+
+# Private keys & service credentials (never commit)
+**/*service-account*.json
+**/*service_role*
+**/*credentials*.json
+
+# OS & logs
+.DS_Store
+*.log

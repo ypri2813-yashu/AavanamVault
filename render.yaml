@@ -1,0 +1,29 @@
+services:
+  - type: web
+    name: aavanam-vault-api
+    runtime: docker
+    rootDir: backend
+    dockerfilePath: ./Dockerfile
+    plan: free
+    healthCheckPath: /api/health
+    envVars:
+      - key: SPRING_DATASOURCE_URL
+        sync: false
+      - key: SPRING_DATASOURCE_USERNAME
+        sync: false
+      - key: SPRING_DATASOURCE_PASSWORD
+        sync: false
+      - key: SUPABASE_URL
+        sync: false
+      - key: SUPABASE_JWT_SECRET
+        sync: false
+      - key: SUPABASE_SERVICE_ROLE_KEY
+        sync: false
+      - key: SUPABASE_STORAGE_BUCKET
+        value: vault-documents
+      - key: SUPABASE_SIGNED_URL_TTL_SECONDS
+        value: "120"
+      - key: JPA_DDL_AUTO
+        value: validate
+      - key: AAVANAM_CORS_ORIGINS
+        sync: false

@@ -1,20 +1,27 @@
 # Aavanam Spring Boot Backend
 
-Java 17 + Spring Boot 3 REST API for the Aavanam Family Document Vault.
+Java 21 + Spring Boot 3 REST API for the Aavanam Family Document Vault, backed by **Supabase PostgreSQL**, **Supabase Auth (JWT)**, and **Supabase Private Storage**.
 
-## Run Locally
+## Architecture
 
-1. Ensure **Java 17+** and **Maven 3.9+** are installed.
-2. Provide Firebase Admin credentials (`GOOGLE_APPLICATION_CREDENTIALS=/path/to/serviceAccount.json` or `FIREBASE_CREDENTIALS_PATH`).
-3. Start the Spring Boot backend:
+- `controller/` — REST endpoints (`/api/health`, `/api/family/*`, `/api/members/*`, `/api/documents/*`)
+- `service/` — `FamilyVaultService` & `SupabaseStorageService` (magic-byte + script-payload verification, private bucket uploads, short-lived signed URLs)
+- `repository/` — Spring Data JPA repositories with parameterized JPQL search
+- `security/` — `RequestShieldFilter` & `SupabaseAuthFilter` (HS256 + ES256/RS256 JWKS verification)
 
-```bash
-cd backend
-mvn spring-boot:run
-```
+## Local Run (Java 21 + Maven)
 
-4. Point the React JS frontend to Spring Boot by setting in the project root `.env`:
+1. Copy environment template and fill in your Supabase credentials:
+   ```bash
+   cp .env.example .env
+   ```
+2. Run the SQL migration in `/supabase/migrations/001_initial_schema.sql` inside your Supabase SQL Editor.
+3. Start the server:
+   ```bash
+   export $(grep -v '^#' .env | xargs)
+   mvn spring-boot:run
+   ```
 
-```env
-VITE_SPRING_API_URL=http://localhost:8080
-```
+## Render Deployment
+
+See `/DEPLOYMENT.md` for step-by-step instructions to deploy this `backend/Dockerfile` to Render's Free Web Service.
