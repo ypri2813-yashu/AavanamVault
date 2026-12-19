@@ -7,23 +7,11 @@ services:
     plan: free
     healthCheckPath: /api/health
     envVars:
-      - key: SPRING_DATASOURCE_URL
-        sync: false
-      - key: SPRING_DATASOURCE_USERNAME
-        sync: false
-      - key: SPRING_DATASOURCE_PASSWORD
-        sync: false
-      - key: SUPABASE_URL
-        sync: false
-      - key: SUPABASE_JWT_SECRET
-        sync: false
-      - key: SUPABASE_SERVICE_ROLE_KEY
-        sync: false
-      - key: SUPABASE_STORAGE_BUCKET
-        value: vault-documents
-      - key: SUPABASE_SIGNED_URL_TTL_SECONDS
-        value: "120"
+      - key: FIREBASE_PROJECT_ID
+        value: gen-lang-client-0725714018
       - key: JPA_DDL_AUTO
-        value: validate
+        value: update
+      - key: AAVANAM_STORAGE_DIR
+        value: ./uploads
       - key: AAVANAM_CORS_ORIGINS
         sync: false

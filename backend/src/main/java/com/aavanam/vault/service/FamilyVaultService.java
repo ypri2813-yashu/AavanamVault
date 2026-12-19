@@ -2,7 +2,6 @@ package com.aavanam.vault.service;
 
 import com.aavanam.vault.dto.FamilyMemberRequest;
 import com.aavanam.vault.dto.SampleSeedResponse;
-import com.aavanam.vault.dto.SignedUrlResponse;
 import com.aavanam.vault.model.FamilyAccount;
 import com.aavanam.vault.model.FamilyMember;
 import com.aavanam.vault.model.VaultDocument;
@@ -10,17 +9,22 @@ import com.aavanam.vault.repository.FamilyAccountRepository;
 import com.aavanam.vault.repository.FamilyMemberRepository;
 import com.aavanam.vault.repository.VaultDocumentRepository;
 import jakarta.transaction.Transactional;
+import java.io.ByteArrayInputStream;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.nio.file.Paths;
+import java.nio.file.StandardCopyOption;
 import java.time.Instant;
 import java.util.List;
 import java.util.Locale;
 import java.util.Set;
 import java.util.UUID;
 import java.util.regex.Pattern;
-import org.springframework.core.io.ByteArrayResource;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.core.io.Resource;
+import org.springframework.core.io.UrlResource;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.web.multipart.MultipartFile;
@@ -54,17 +58,18 @@ public class FamilyVaultService {
     private final FamilyAccountRepository accountRepo;
     private final FamilyMemberRepository memberRepo;
     private final VaultDocumentRepository documentRepo;
-    private final SupabaseStorageService storageService;
+    private final Path storageRoot;
 
     public FamilyVaultService(
             FamilyAccountRepository accountRepo,
             FamilyMemberRepository memberRepo,
             VaultDocumentRepository documentRepo,
-            SupabaseStorageService storageService) {
+            @Value("${aavanam.storage.dir:./uploads}") String storageDir) throws IOException {
         this.accountRepo = accountRepo;
         this.memberRepo = memberRepo;
         this.documentRepo = documentRepo;
-        this.storageService = storageService;
+        this.storageRoot = Paths.get(storageDir).toAbsolutePath().normalize();
+        Files.createDirectories(this.storageRoot);
     }
 
     public FamilyAccount getOrCreateProfile(String uid, String email, String displayName) {
@@ -130,7 +135,7 @@ public class FamilyVaultService {
 
         List<VaultDocument> docs = documentRepo.findByOwnerIdAndMemberId(uid, memberId);
         for (VaultDocument doc : docs) {
-            storageService.deletePrivateFile(doc.getStoragePath());
+            deleteStoredFile(doc.getStoragePath());
         }
         documentRepo.deleteAll(docs);
         memberRepo.delete(member);
@@ -211,11 +216,19 @@ public class FamilyVaultService {
 
         String docId = "doc-" + UUID.randomUUID().toString().substring(0, 12);
         String safeUidFolder = uid.replaceAll("[^a-zA-Z0-9_-]", "_");
-        String canonicalExt = canonicalExtension(magicType);
-        String canonicalMime = canonicalMimeType(magicType);
-        String objectPath = safeUidFolder + "/" + docId + "." + canonicalExt;
+        Path userDir = storageRoot.resolve(safeUidFolder).normalize();
+        if (!userDir.startsWith(storageRoot)) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Invalid storage path.");
+        }
+        Files.createDirectories(userDir);
 
-        storageService.uploadPrivateFile(objectPath, fileBytes, canonicalMime);
+        Path targetFile = userDir.resolve(docId + ".vaultbin").normalize();
+        if (!targetFile.startsWith(userDir)) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Invalid file path.");
+        }
+        try (ByteArrayInputStream in = new ByteArrayInputStream(fileBytes)) {
+            Files.copy(in, targetFile, StandardCopyOption.REPLACE_EXISTING);
+        }
 
         String cleanName = sanitizeSingleLine(name);
         String cleanCat = category.trim();
@@ -233,10 +246,10 @@ public class FamilyVaultService {
         doc.setDescription(cleanDesc.length() > 500 ? cleanDesc.substring(0, 500) : cleanDesc);
         doc.setFileName(originalName.length() > 180 ? originalName.substring(0, 180) : originalName);
         doc.setFileType(magicType);
-        doc.setMimeType(canonicalMime);
+        doc.setMimeType(canonicalMimeType(magicType));
         doc.setFileSizeBytes(fileBytes.length);
         doc.setDocumentNumber(cleanNum != null && cleanNum.length() > 64 ? cleanNum.substring(0, 64) : cleanNum);
-        doc.setStoragePath(objectPath);
+        doc.setStoragePath(storageRoot.relativize(targetFile).toString());
         doc.setSample(false);
         doc.setUploadedAt(Instant.now());
 
@@ -249,31 +262,20 @@ public class FamilyVaultService {
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Document not found."));
     }
 
-    public SignedUrlResponse createDocumentSignedUrl(String uid, String docId) {
-        VaultDocument doc = getDocument(uid, docId);
-        if (doc.getStoragePath() == null || doc.getStoragePath().isBlank()) {
-            throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Sample document has no uploaded binary file.");
-        }
-        String signedUrl = storageService.createSignedUrl(doc.getStoragePath());
-        return new SignedUrlResponse(
-                signedUrl,
-                storageService.getSignedUrlTtlSeconds(),
-                doc.getFileName(),
-                doc.getFileType(),
-                canonicalMimeType(doc.getFileType()));
-    }
-
-    public Resource loadDocumentResource(VaultDocument doc) {
+    public Resource loadDocumentResource(VaultDocument doc) throws IOException {
         if (doc.getStoragePath() == null || doc.getStoragePath().isBlank()) {
             throw new ResponseStatusException(HttpStatus.NOT_FOUND, "No binary file attached.");
         }
-        byte[] bytes = storageService.downloadPrivateFile(doc.getStoragePath());
-        return new ByteArrayResource(bytes);
+        Path filePath = storageRoot.resolve(doc.getStoragePath()).normalize();
+        if (!filePath.startsWith(storageRoot) || !Files.exists(filePath) || !Files.isRegularFile(filePath)) {
+            throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Stored file missing.");
+        }
+        return new UrlResource(filePath.toUri());
     }
 
     public void deleteDocument(String uid, String docId) {
         VaultDocument doc = getDocument(uid, docId);
-        storageService.deletePrivateFile(doc.getStoragePath());
+        deleteStoredFile(doc.getStoragePath());
         documentRepo.delete(doc);
     }
 
@@ -316,6 +318,17 @@ public class FamilyVaultService {
         doc.setSample(true);
         doc.setUploadedAt(Instant.now());
         return documentRepo.save(doc);
+    }
+
+    private void deleteStoredFile(String relativePath) {
+        if (relativePath == null || relativePath.isBlank()) return;
+        try {
+            Path resolved = storageRoot.resolve(relativePath).normalize();
+            if (resolved.startsWith(storageRoot)) {
+                Files.deleteIfExists(resolved);
+            }
+        } catch (IOException ignored) {
+        }
     }
 
     private void validateSafeId(String id, String fieldName) {
@@ -400,15 +413,6 @@ public class FamilyVaultService {
         int inspectLength = Math.min(bytes.length, 256 * 1024);
         String text = new String(bytes, 0, inspectLength, StandardCharsets.ISO_8859_1);
         return SCRIPT_PAYLOAD_PATTERN.matcher(text).find();
-    }
-
-    private static String canonicalExtension(String fileType) {
-        return switch (fileType) {
-            case "PDF" -> "pdf";
-            case "JPG" -> "jpg";
-            case "PNG" -> "png";
-            default -> "bin";
-        };
     }
 
     public static String canonicalMimeType(String fileType) {

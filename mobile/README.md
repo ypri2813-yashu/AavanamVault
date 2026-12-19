@@ -1,26 +1,44 @@
-# Aavanam Mobile App (React Native + Expo)
+# Aavanam Mobile App (React Native + Expo + Firebase)
 
-Independent Android mobile frontend for the Aavanam Family Document Vault.
+Standalone Android app connected directly to **Firebase Auth & Cloud Firestore** using `firebase-config.json`. **No Supabase keys or separate backend server needed.**
 
-## Run in Expo Go (Development)
+## 1. Run in VS Code with Expo Go (Fastest)
 
 ```bash
 cd mobile
-cp .env.example .env
-# Fill in EXPO_PUBLIC_SUPABASE_URL, EXPO_PUBLIC_SUPABASE_ANON_KEY, and EXPO_PUBLIC_API_BASE_URL
 npm install
 npx expo start
 ```
 
-Scan the QR code with the **Expo Go** app on Android.
+Scan the QR code with the **Expo Go** app on your Android phone.
 
-## Build an Android `.apk` (No Android Studio Required)
+## 2. Build an `.apk` from VS Code Terminal (Cloud — No Android Studio)
 
 ```bash
+cd mobile
 npm install -g eas-cli
 eas login
-eas build:configure
+eas init
 eas build --platform android --profile preview
 ```
 
-See `/DEPLOYMENT.md` for full Supabase, Render, GitHub, and EAS Build instructions and free-tier limits.
+Expo builds your signed `.apk` in the cloud and gives you a direct download link.
+
+## 3. Build an `.apk` Locally in VS Code (Requires Java 17 + Android SDK)
+
+```bash
+cd mobile
+npm install
+npx expo prebuild --platform android
+cd android
+./gradlew assembleRelease
+```
+
+On Windows PowerShell use: `.\gradlew.bat assembleRelease`
+
+Your installable APK will be saved at:
+`mobile/android/app/build/outputs/apk/release/app-release.apk`
+
+## 4. Build an `.apk` in GitHub Actions (Zero Local Setup & Zero Secrets)
+
+Push this repo to GitHub → open **Actions → Build Android APK → Run workflow** → download **`aavanam-android-apk`** from Artifacts.

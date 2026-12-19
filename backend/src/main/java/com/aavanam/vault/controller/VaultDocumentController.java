@@ -1,8 +1,7 @@
 package com.aavanam.vault.controller;
 
-import com.aavanam.vault.dto.SignedUrlResponse;
 import com.aavanam.vault.model.VaultDocument;
-import com.aavanam.vault.security.SupabaseAuthFilter.AuthenticatedUser;
+import com.aavanam.vault.security.FirebaseAuthFilter.AuthenticatedUser;
 import com.aavanam.vault.service.FamilyVaultService;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.Pattern;
@@ -74,17 +73,10 @@ public class VaultDocumentController {
                 file);
     }
 
-    @GetMapping("/{id}/signed-url")
-    public SignedUrlResponse getSignedDocumentUrl(
-            @AuthenticationPrincipal AuthenticatedUser user,
-            @PathVariable @Pattern(regexp = SAFE_ID_REGEX, message = "Invalid document id") String id) {
-        return vaultService.createDocumentSignedUrl(user.uid(), id);
-    }
-
     @GetMapping("/{id}/file")
     public ResponseEntity<Resource> downloadDocumentFile(
             @AuthenticationPrincipal AuthenticatedUser user,
-            @PathVariable @Pattern(regexp = SAFE_ID_REGEX, message = "Invalid document id") String id) {
+            @PathVariable @Pattern(regexp = SAFE_ID_REGEX, message = "Invalid document id") String id) throws IOException {
         VaultDocument doc = vaultService.getDocument(user.uid(), id);
         Resource resource = vaultService.loadDocumentResource(doc);
 

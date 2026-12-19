@@ -8,9 +8,10 @@ import {
 } from 'react-native';
 import { SafeAreaProvider, SafeAreaView } from 'react-native-safe-area-context';
 import { StatusBar } from 'expo-status-bar';
+import { onAuthStateChanged } from 'firebase/auth';
 import { Ionicons } from '@expo/vector-icons';
 import { COLORS } from './src/constants/aavanam';
-import { signOutUser, supabase } from './src/lib/supabase';
+import { auth, resendVerificationEmail, signOutUser } from './src/lib/firebase';
 import {
   deleteFamilyMember,
   deleteVaultDocument,
@@ -37,13 +38,14 @@ const TABS = [
 
 export default function App() {
   const [authReady, setAuthReady] = useState(false);
-  const [session, setSession] = useState(null);
+  const [firebaseUser, setFirebaseUser] = useState(null);
   const [profile, setProfile] = useState(null);
   const [members, setMembers] = useState([]);
   const [documents, setDocuments] = useState([]);
   const [loadingVault, setLoadingVault] = useState(false);
   const [seedingSample, setSeedingSample] = useState(false);
   const [vaultError, setVaultError] = useState('');
+  const [verificationSent, setVerificationSent] = useState(false);
 
   const [activeTab, setActiveTab] = useState('home');
   const [selectedMemberId, setSelectedMemberId] = useState(undefined);
@@ -57,7 +59,14 @@ export default function App() {
     setVaultError('');
     setLoadingVault(true);
     try {
-      const userProfile = await ensureFamilyProfile(currentUser);
+      await currentUser.reload().catch(() => undefined);
+      const refreshedUser = auth.currentUser || currentUser;
+      setFirebaseUser(refreshedUser);
+      if (!refreshedUser.emailVerified) {
+        setVaultError('Please verify your email address from your inbox, then tap Try Again.');
+        return;
+      }
+      const userProfile = await ensureFamilyProfile(refreshedUser);
       setProfile(userProfile);
       const vault = await fetchFamilyVault();
       setMembers(vault.members);
@@ -74,24 +83,11 @@ export default function App() {
   }, []);
 
   useEffect(() => {
-    if (!supabase) {
+    const unsubscribe = onAuthStateChanged(auth, (user) => {
+      setFirebaseUser(user);
       setAuthReady(true);
-      return;
-    }
-
-    supabase.auth.getSession().then(({ data }) => {
-      const initialSession = data?.session || null;
-      setSession(initialSession);
-      setAuthReady(true);
-      if (initialSession?.user) {
-        void loadUserVault(initialSession.user);
-      }
-    });
-
-    const { data: listener } = supabase.auth.onAuthStateChange((_event, nextSession) => {
-      setSession(nextSession);
-      setAuthReady(true);
-      if (!nextSession?.user) {
+      setVerificationSent(false);
+      if (!user) {
         setProfile(null);
         setMembers([]);
         setDocuments([]);
@@ -99,12 +95,10 @@ export default function App() {
         setLoadingVault(false);
         return;
       }
-      void loadUserVault(nextSession.user);
+      void loadUserVault(user);
     });
 
-    return () => {
-      listener?.subscription?.unsubscribe();
-    };
+    return () => unsubscribe();
   }, [loadUserVault]);
 
   const memberById = useMemo(
@@ -118,6 +112,11 @@ export default function App() {
     setUploadModalOpen(false);
     setAddMemberOpen(false);
     setActiveTab('home');
+  };
+
+  const handleResendVerification = async () => {
+    await resendVerificationEmail().catch(() => undefined);
+    setVerificationSent(true);
   };
 
   const handleLoadSampleData = async () => {
@@ -136,7 +135,8 @@ export default function App() {
   };
 
   const handleRemoveMember = async (memberId) => {
-    await deleteFamilyMember(memberId);
+    const memberDocs = documents.filter((d) => d.memberId === memberId);
+    await deleteFamilyMember(memberId, memberDocs);
     setMembers((prev) => prev.filter((m) => m.id !== memberId));
     setDocuments((prev) => prev.filter((d) => d.memberId !== memberId));
   };
@@ -146,7 +146,7 @@ export default function App() {
   };
 
   const handleDeleteDocument = async (doc) => {
-    await deleteVaultDocument(doc.id);
+    await deleteVaultDocument(doc);
     setDocuments((prev) => prev.filter((d) => d.id !== doc.id));
     if (viewingDocument?.id === doc.id) {
       setViewingDocument(null);
@@ -155,7 +155,7 @@ export default function App() {
 
   const handleUpdateFamilyName = async (newName) => {
     const updated = await renameFamilyVault(newName);
-    setProfile(updated);
+    setProfile((prev) => (prev ? { ...prev, familyName: updated.familyName } : updated));
   };
 
   const openUploadModal = (defaultId) => {
@@ -176,7 +176,7 @@ export default function App() {
           <ActivityIndicator size="large" color={COLORS.primary} />
           <Text style={styles.loadingText}>Opening Aavanam...</Text>
         </SafeAreaView>
-      ) : !session?.user ? (
+      ) : !firebaseUser ? (
         <SafeAreaView style={styles.safeArea}>
           <AuthScreen />
         </SafeAreaView>
@@ -185,10 +185,13 @@ export default function App() {
           {vaultError ? (
             <View style={styles.errorCard}>
               <Text style={styles.errorCardText}>{vaultError}</Text>
+              {verificationSent && (
+                <Text style={styles.infoSmall}>Verification email resent. Check your inbox.</Text>
+              )}
               <View style={styles.errorCardActions}>
                 <Pressable
                   style={styles.retryBtn}
-                  onPress={() => void loadUserVault(session.user)}
+                  onPress={() => void loadUserVault(firebaseUser)}
                 >
                   <Text style={styles.retryBtnText}>Try Again</Text>
                 </Pressable>
@@ -196,6 +199,11 @@ export default function App() {
                   <Text style={styles.signOutBtnText}>Sign Out</Text>
                 </Pressable>
               </View>
+              {!firebaseUser.emailVerified && (
+                <Pressable onPress={() => void handleResendVerification()}>
+                  <Text style={styles.resendLink}>Resend verification email</Text>
+                </Pressable>
+              )}
             </View>
           ) : (
             <>
@@ -344,11 +352,23 @@ const styles = StyleSheet.create({
     borderColor: COLORS.border,
     width: '100%',
     maxWidth: 360,
-    gap: 16,
+    gap: 14,
   },
   errorCardText: {
     color: COLORS.danger,
     fontSize: 15,
+    fontWeight: '700',
+    textAlign: 'center',
+  },
+  infoSmall: {
+    color: COLORS.primaryDark,
+    fontSize: 13,
+    textAlign: 'center',
+    fontWeight: '600',
+  },
+  resendLink: {
+    color: COLORS.primary,
+    fontSize: 14,
     fontWeight: '700',
     textAlign: 'center',
   },

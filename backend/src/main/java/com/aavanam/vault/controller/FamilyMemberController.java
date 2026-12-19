@@ -2,7 +2,7 @@ package com.aavanam.vault.controller;
 
 import com.aavanam.vault.dto.FamilyMemberRequest;
 import com.aavanam.vault.model.FamilyMember;
-import com.aavanam.vault.security.SupabaseAuthFilter.AuthenticatedUser;
+import com.aavanam.vault.security.FirebaseAuthFilter.AuthenticatedUser;
 import com.aavanam.vault.service.FamilyVaultService;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.Pattern;

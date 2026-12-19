@@ -9,47 +9,45 @@ import {
   Text,
   View,
 } from 'react-native';
-import * as FileSystem from 'expo-file-system';
 import * as Sharing from 'expo-sharing';
-import * as WebBrowser from 'expo-web-browser';
 import { Ionicons } from '@expo/vector-icons';
 import { COLORS, formatDateShort, formatFileSize } from '../constants/aavanam';
-import { getSignedDocumentUrl } from '../services/vaultApi';
+import { getLocalDocumentUri } from '../services/vaultApi';
 
 export function DocumentViewerModal({ document: vaultDoc, member, onClose, onDelete }) {
-  const [signedUrl, setSignedUrl] = useState(null);
-  const [loadingUrl, setLoadingUrl] = useState(false);
+  const [localUri, setLocalUri] = useState(null);
+  const [loadingFile, setLoadingFile] = useState(false);
   const [busyAction, setBusyAction] = useState(false);
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [error, setError] = useState('');
 
   useEffect(() => {
     setConfirmDelete(false);
-    setSignedUrl(null);
+    setLocalUri(null);
     setError('');
 
-    if (!vaultDoc || vaultDoc.isSample || !vaultDoc.storagePath) {
+    if (!vaultDoc || vaultDoc.isSample || !vaultDoc.blobKey) {
       return;
     }
 
     let cancelled = false;
-    async function loadSignedUrl() {
-      setLoadingUrl(true);
+    async function loadFile() {
+      setLoadingFile(true);
       try {
-        const res = await getSignedDocumentUrl(vaultDoc.id);
-        if (!cancelled && res?.signedUrl) {
-          setSignedUrl(res.signedUrl);
+        const uri = await getLocalDocumentUri(vaultDoc.blobKey);
+        if (!cancelled) {
+          setLocalUri(uri);
         }
       } catch (err) {
         if (!cancelled) {
-          setError(err instanceof Error ? err.message : 'Unable to load secure preview.');
+          setError(err instanceof Error ? err.message : 'Unable to load document file.');
         }
       } finally {
-        if (!cancelled) setLoadingUrl(false);
+        if (!cancelled) setLoadingFile(false);
       }
     }
 
-    void loadSignedUrl();
+    void loadFile();
     return () => {
       cancelled = true;
     };
@@ -57,41 +55,28 @@ export function DocumentViewerModal({ document: vaultDoc, member, onClose, onDel
 
   if (!vaultDoc) return null;
 
-  const isSample = Boolean(vaultDoc.isSample || !vaultDoc.storagePath);
+  const isSample = Boolean(vaultDoc.isSample || !vaultDoc.blobKey);
   const isImage = vaultDoc.fileType === 'JPG' || vaultDoc.fileType === 'PNG';
 
-  const handleOpenExternal = async () => {
-    if (!signedUrl) return;
-    setBusyAction(true);
-    try {
-      const fresh = await getSignedDocumentUrl(vaultDoc.id);
-      await WebBrowser.openBrowserAsync(fresh.signedUrl);
-    } catch (err) {
-      setError(err instanceof Error ? err.message : 'Unable to open document.');
-    } finally {
-      setBusyAction(false);
+  const handleShareOrOpen = async () => {
+    if (!localUri) {
+      setError('This file is stored on the device where it was uploaded.');
+      return;
     }
-  };
-
-  const handleShareOrDownload = async () => {
     setBusyAction(true);
     setError('');
     try {
-      const fresh = await getSignedDocumentUrl(vaultDoc.id);
-      const safeName = (vaultDoc.fileName || 'document.pdf').replace(/[^a-zA-Z0-9._-]/g, '_');
-      const localUri = `${FileSystem.cacheDirectory}${safeName}`;
-      const downloadRes = await FileSystem.downloadAsync(fresh.signedUrl, localUri);
-
-      if (await Sharing.isAvailableAsync()) {
-        await Sharing.shareAsync(downloadRes.uri, {
-          mimeType: fresh.mimeType || vaultDoc.mimeType,
-          dialogTitle: vaultDoc.name,
-        });
-      } else {
-        await WebBrowser.openBrowserAsync(fresh.signedUrl);
+      const canShare = await Sharing.isAvailableAsync();
+      if (!canShare) {
+        setError('Sharing is not available on this device.');
+        return;
       }
+      await Sharing.shareAsync(localUri, {
+        mimeType: vaultDoc.mimeType || 'application/octet-stream',
+        dialogTitle: vaultDoc.name,
+      });
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Unable to download document.');
+      setError(err instanceof Error ? err.message : 'Unable to open or share document.');
     } finally {
       setBusyAction(false);
     }
@@ -135,38 +120,44 @@ export function DocumentViewerModal({ document: vaultDoc, member, onClose, onDel
             )}
 
             <View style={styles.previewBox}>
-              {loadingUrl ? (
+              {loadingFile ? (
                 <View style={styles.centerBox}>
                   <ActivityIndicator size="large" color={COLORS.primary} />
-                  <Text style={styles.loadingText}>Preparing secure preview...</Text>
+                  <Text style={styles.loadingText}>Loading document...</Text>
                 </View>
               ) : isSample ? (
                 <View style={styles.centerBox}>
                   <Ionicons name="document-text-outline" size={44} color={COLORS.primary} />
                   <Text style={styles.sampleTitle}>Sample Reference Record</Text>
                   <Text style={styles.sampleText}>
-                    This is a starter sample card. Upload a real PDF or photo to preview and share the stored file.
+                    This is a starter sample card. Upload a real PDF or photo to preview and share the file.
                   </Text>
                 </View>
-              ) : isImage && signedUrl ? (
-                <Image source={{ uri: signedUrl }} style={styles.previewImage} resizeMode="contain" />
-              ) : (
+              ) : isImage && localUri ? (
+                <Image source={{ uri: localUri }} style={styles.previewImage} resizeMode="contain" />
+              ) : localUri ? (
                 <View style={styles.centerBox}>
                   <Ionicons name="document-text-outline" size={48} color={COLORS.primary} />
                   <Text style={styles.sampleTitle}>{vaultDoc.fileName}</Text>
                   <Text style={styles.sampleText}>
-                    PDF document protected in private storage. Tap Open PDF to view securely.
+                    PDF document saved on this device. Tap Open / Share to view in your phone&apos;s PDF reader.
                   </Text>
-                  {signedUrl && (
-                    <Pressable
-                      style={styles.openPdfBtn}
-                      onPress={() => void handleOpenExternal()}
-                      disabled={busyAction}
-                    >
-                      <Ionicons name="open-outline" size={18} color="#FFFFFF" />
-                      <Text style={styles.openPdfText}>Open PDF</Text>
-                    </Pressable>
-                  )}
+                  <Pressable
+                    style={styles.openPdfBtn}
+                    onPress={() => void handleShareOrOpen()}
+                    disabled={busyAction}
+                  >
+                    <Ionicons name="open-outline" size={18} color="#FFFFFF" />
+                    <Text style={styles.openPdfText}>Open PDF</Text>
+                  </Pressable>
+                </View>
+              ) : (
+                <View style={styles.centerBox}>
+                  <Ionicons name="phone-portrait-outline" size={44} color={COLORS.primary} />
+                  <Text style={styles.sampleTitle}>{vaultDoc.fileName}</Text>
+                  <Text style={styles.sampleText}>
+                    Record synced via Firebase. The attached file is stored on the original device where it was uploaded.
+                  </Text>
                 </View>
               )}
             </View>
@@ -225,10 +216,10 @@ export function DocumentViewerModal({ document: vaultDoc, member, onClose, onDel
                   <Text style={styles.deleteBtnLightText}>Delete</Text>
                 </Pressable>
 
-                {!isSample && (
+                {!isSample && localUri && (
                   <Pressable
                     style={[styles.primaryActionBtn, busyAction && { opacity: 0.6 }]}
-                    onPress={() => void handleShareOrDownload()}
+                    onPress={() => void handleShareOrOpen()}
                     disabled={busyAction}
                   >
                     {busyAction ? (
@@ -236,7 +227,7 @@ export function DocumentViewerModal({ document: vaultDoc, member, onClose, onDel
                     ) : (
                       <>
                         <Ionicons name="share-outline" size={18} color="#FFFFFF" />
-                        <Text style={styles.primaryActionText}>Save / Share</Text>
+                        <Text style={styles.primaryActionText}>Open / Share</Text>
                       </>
                     )}
                   </Pressable>

@@ -55,6 +55,7 @@ export function UploadDocumentModal({
     setSelectedFile({
       uri: rawAsset.uri,
       fileName: check.fileName,
+      fileType: check.fileType,
       mimeType: check.mimeType,
       size: rawAsset.size || rawAsset.fileSize || 0,
     });

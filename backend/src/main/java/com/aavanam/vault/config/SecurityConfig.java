@@ -1,7 +1,7 @@
 package com.aavanam.vault.config;
 
+import com.aavanam.vault.security.FirebaseAuthFilter;
 import com.aavanam.vault.security.RequestShieldFilter;
-import com.aavanam.vault.security.SupabaseAuthFilter;
 import jakarta.servlet.http.HttpServletResponse;
 import java.nio.charset.StandardCharsets;
 import java.util.Arrays;
@@ -33,7 +33,7 @@ public class SecurityConfig {
     public SecurityFilterChain securityFilterChain(
             HttpSecurity http,
             RequestShieldFilter requestShieldFilter,
-            SupabaseAuthFilter supabaseAuthFilter) throws Exception {
+            FirebaseAuthFilter firebaseAuthFilter) throws Exception {
         return http
                 .csrf(AbstractHttpConfigurer::disable)
                 .cors(cors -> cors.configurationSource(corsConfigurationSource()))
@@ -62,8 +62,8 @@ public class SecurityConfig {
                         .requestMatchers(HttpMethod.GET, "/api/health").permitAll()
                         .requestMatchers("/api/**").authenticated()
                         .anyRequest().denyAll())
-                .addFilterBefore(supabaseAuthFilter, UsernamePasswordAuthenticationFilter.class)
-                .addFilterBefore(requestShieldFilter, SupabaseAuthFilter.class)
+                .addFilterBefore(firebaseAuthFilter, UsernamePasswordAuthenticationFilter.class)
+                .addFilterBefore(requestShieldFilter, FirebaseAuthFilter.class)
                 .build();
     }
 

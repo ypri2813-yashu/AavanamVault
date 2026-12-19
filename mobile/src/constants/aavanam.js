@@ -46,9 +46,16 @@ export const FIELD_LIMITS = {
   MEMBER_PHONE_MAX: 32,
   DOC_NAME_MAX: 120,
   DOC_DESC_MAX: 500,
+  DOC_FILENAME_MAX: 180,
   DOC_NUMBER_MAX: 64,
   MAX_FILE_BYTES: 15 * 1024 * 1024,
 };
+
+export function generateSafeId(prefix) {
+  const rand = Math.random().toString(36).slice(2, 10);
+  const time = Date.now().toString(36).slice(-6);
+  return `${prefix}-${time}${rand}`.replace(/[^a-zA-Z0-9_-]/g, '').slice(0, 64);
+}
 
 const DANGEROUS_EXT_REGEX =
   /\.(php[0-9]?|phtml|phar|jsp|jspx|asp|aspx|cgi|sh|exe|bat|cmd|js|mjs|html|htm|svg)(\.|$)/i;
@@ -82,7 +89,8 @@ export function validateMobileDocumentAsset(asset) {
 
   return {
     valid: true,
-    fileName: name,
+    fileName: name.slice(0, FIELD_LIMITS.DOC_FILENAME_MAX),
+    fileType: isPdf ? 'PDF' : isPng ? 'PNG' : 'JPG',
     mimeType: isPdf ? 'application/pdf' : isPng ? 'image/png' : 'image/jpeg',
   };
 }

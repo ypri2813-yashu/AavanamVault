@@ -114,10 +114,10 @@ export function AccountScreen({
       <View style={styles.securityCard}>
         <Ionicons name="lock-closed" size={24} color={COLORS.primary} />
         <View style={{ flex: 1 }}>
-          <Text style={styles.securityTitle}>Private Storage &amp; Signed Access</Text>
+          <Text style={styles.securityTitle}>Secured by Firebase</Text>
           <Text style={styles.securityDesc}>
-            Files are uploaded through your authenticated Spring Boot API into a private Supabase
-            bucket. Document previews use temporary short-lived signed URLs verified for your account.
+            Your family list and document catalog sync through Firebase Authentication and Firestore
+            rules so only your account can view or edit them. Document files stay safely on your device.
           </Text>
         </View>
       </View>
